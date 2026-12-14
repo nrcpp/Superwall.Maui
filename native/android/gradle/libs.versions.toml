@@ -1,7 +1,7 @@
 [versions]
 agp = "8.6.1"
 kotlin = "2.0.21"
-superwall = "2.9.0"
+superwall = "2.12.0"
 coroutines = "1.9.0"
 
 [libraries]

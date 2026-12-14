@@ -348,7 +348,7 @@
 			repositoryURL = "https://github.com/superwall/Superwall-iOS";
 			requirement = {
 				kind = exactVersion;
-				version = 4.19.1;
+				version = 4.20.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

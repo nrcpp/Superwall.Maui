@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Updates the native dependencies to SuperwallKit 4.20.0 (iOS) and superwall-android 2.12.0 (Android). No public C# API or bridge-contract changes.
+
+- iOS 4.19.2–4.20.0: `firstDeepLinkUrl` user attribute (requires `HandleDeepLink`), `attStatus` device attribute, config/audience-filter and entitlement fixes.
+- Android 2.10.0–2.12.0: foreground recheck of Play purchases, paywall reload/teardown fixes, user attributes and placement params aligned with iOS (dates, `null`s, whole numbers), `subscriptionStatus_didChange` fires only when entitlements change.
+
 ## 1.0.0
 
 First stable release. Same code and native SDK versions as 1.0.0-preview.5; no public API or behavior changes.
