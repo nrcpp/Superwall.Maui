@@ -559,3 +559,204 @@ private func onMainSync<T>(_ block: () -> T) -> T {
   }
   return DispatchQueue.main.sync(execute: block)
 }
+
+// MARK: - Integrations, assignments, entitlements, customer info, runtime settings
+
+extension SWMBridge {
+  @objc(setIntegrationAttributesWithJson:)
+  public func setIntegrationAttributes(json: String) {
+    guard let parsed = Self.parseObject(json) else { return }
+    var attributes: [IntegrationAttribute: String?] = [:]
+    for (key, value) in parsed {
+      guard let attribute = IntegrationAttribute.allCases.first(where: { $0.description == key }) else { continue }
+      attributes.updateValue(value as? String, forKey: attribute)
+    }
+    guard !attributes.isEmpty else { return }
+    onMain {
+      guard Superwall.isInitialized else { return }
+      Superwall.shared.setIntegrationAttributes(attributes)
+    }
+  }
+
+  @objc public func getIntegrationAttributesJson() -> String {
+    let attributes = onMainSync { Superwall.isInitialized ? Superwall.shared.integrationAttributes : [:] }
+    return Self.serialize(attributes)
+  }
+
+  @objc(getDeviceAttributesWithCompletion:)
+  public func getDeviceAttributes(completion: @escaping (String) -> Void) {
+    onMain {
+      guard Superwall.isInitialized else {
+        completion("{}")
+        return
+      }
+      Task { @MainActor in
+        let attributes = await Superwall.shared.getDeviceAttributes()
+        var result: [String: Any] = [:]
+        for (key, value) in attributes {
+          result[key] = JSONSerialization.isValidJSONObject([value]) ? value : String(describing: value)
+        }
+        completion(Self.serialize(result))
+      }
+    }
+  }
+
+  @objc public var latestPaywallInfoJson: String? {
+    onMainSync {
+      guard Superwall.isInitialized, let info = Superwall.shared.latestPaywallInfo else { return nil }
+      return Self.json(info)
+    }
+  }
+
+  @objc(togglePaywallSpinnerWithIsHidden:)
+  public func togglePaywallSpinner(isHidden: Bool) {
+    onMain {
+      guard Superwall.isInitialized else { return }
+      Superwall.shared.togglePaywallSpinner(isHidden: isHidden)
+    }
+  }
+
+  @objc(setOverrideProductsByNameWithJson:)
+  public func setOverrideProductsByName(json: String?) {
+    let overrides = Self.parseObject(json)?.compactMapValues { $0 as? String }
+    onMain {
+      guard Superwall.isInitialized else { return }
+      Superwall.shared.overrideProductsByName = overrides
+    }
+  }
+
+  @objc(confirmAllAssignmentsWithCompletion:)
+  public func confirmAllAssignments(completion: @escaping (String) -> Void) {
+    onMain {
+      guard Superwall.isInitialized else {
+        completion(Self.serialize(["assignments": [], "error": "Superwall is not configured"]))
+        return
+      }
+      Superwall.shared.confirmAllAssignments { assignments in
+        let json = Self.assignmentsJson(assignments)
+        onMain { completion(json) }
+      }
+    }
+  }
+
+  @objc public func getAssignmentsJson() -> String {
+    let assignments = onMainSync { Superwall.isInitialized ? Superwall.shared.getAssignments() : [] }
+    return Self.assignmentsJson(assignments)
+  }
+
+  @objc public func getEntitlementsJson() -> String {
+    onMainSync {
+      guard Superwall.isInitialized else {
+        return Self.serialize(["all": [], "active": [], "inactive": []])
+      }
+      let entitlements = Superwall.shared.entitlements
+      return Self.serialize([
+        "all": entitlements.all.map(\.id).sorted(),
+        "active": entitlements.active.map(\.id).sorted(),
+        "inactive": entitlements.inactive.map(\.id).sorted(),
+      ])
+    }
+  }
+
+  @objc(getCustomerInfoWithCompletion:)
+  public func getCustomerInfo(completion: @escaping (String) -> Void) {
+    onMain {
+      guard Superwall.isInitialized else {
+        completion(Self.serialize(["error": "Superwall is not configured"]))
+        return
+      }
+      Superwall.shared.getCustomerInfo { info in
+        let json = Self.customerInfoJson(info)
+        onMain { completion(json) }
+      }
+    }
+  }
+
+  @objc public func currentLogLevel() -> String {
+    guard let level = onMainSync({ Superwall.isInitialized ? Optional(Superwall.shared.logLevel) : nil }) else {
+      return ""
+    }
+    switch level {
+    case .debug: return "debug"
+    case .info: return "info"
+    case .warn: return "warn"
+    case .error: return "error"
+    case .none: return "none"
+    @unknown default: return ""
+    }
+  }
+
+  @objc(setLocaleIdentifier:)
+  public func setLocaleIdentifier(_ identifier: String?) {
+    onMain {
+      guard Superwall.isInitialized else { return }
+      Superwall.shared.localeIdentifier = identifier
+    }
+  }
+
+  @objc(setAdConsentWithAdUserDataGranted:adPersonalizationGranted:)
+  public func setAdConsent(adUserDataGranted: Bool, adPersonalizationGranted: Bool) {
+    onMain {
+      guard Superwall.isInitialized else { return }
+      Superwall.shared.adConsent = AdConsent(
+        adUserData: adUserDataGranted ? .granted : .denied,
+        adPersonalization: adPersonalizationGranted ? .granted : .denied
+      )
+    }
+  }
+
+  private static func assignmentsJson(_ assignments: [Assignment]) -> String {
+    let items: [[String: Any]] = assignments.sorted { $0.experimentId < $1.experimentId }.map { assignment in
+      [
+        "experimentId": assignment.experimentId,
+        "variantId": assignment.variant.id,
+        "variantType": variantType(assignment.variant.type),
+        "paywallId": assignment.variant.paywallId ?? NSNull(),
+      ]
+    }
+    return serialize(["assignments": items, "error": NSNull()])
+  }
+
+  private static func variantType(_ type: Experiment.Variant.VariantType) -> String {
+    switch type {
+    case .treatment: return "treatment"
+    case .holdout: return "holdout"
+    @unknown default: return "unknown"
+    }
+  }
+
+  private static func customerInfoJson(_ info: CustomerInfo) -> String {
+    let subscriptions: [[String: Any]] = info.subscriptions.map { transaction in
+      [
+        "transactionId": transaction.transactionId,
+        "productId": transaction.productId,
+        "purchaseDate": epochMillis(transaction.purchaseDate),
+        "expirationDate": transaction.expirationDate.map { epochMillis($0) as Any } ?? NSNull(),
+        "isActive": transaction.isActive,
+        "willRenew": transaction.willRenew,
+        "isRevoked": transaction.isRevoked,
+        "isInGracePeriod": transaction.isInGracePeriod,
+        "isInBillingRetryPeriod": transaction.isInBillingRetryPeriod,
+      ]
+    }
+    let nonSubscriptions: [[String: Any]] = info.nonSubscriptions.map { transaction in
+      [
+        "transactionId": transaction.transactionId,
+        "productId": transaction.productId,
+        "purchaseDate": epochMillis(transaction.purchaseDate),
+        "isConsumable": transaction.isConsumable,
+        "isRevoked": transaction.isRevoked,
+      ]
+    }
+    return serialize([
+      "userId": info.userId,
+      "entitlementIds": info.entitlements.map(\.id).sorted(),
+      "subscriptions": subscriptions,
+      "nonSubscriptions": nonSubscriptions,
+    ])
+  }
+
+  private static func epochMillis(_ date: Date) -> Int64 {
+    Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+}

@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
-Updates the native dependencies to SuperwallKit 4.20.0 (iOS) and superwall-android 2.12.0 (Android). No public C# API or bridge-contract changes.
+Updates the native dependencies to SuperwallKit 4.20.0 (iOS) and superwall-android 2.12.0 (Android) and bridges more of the SDK surface. Additions only: existing APIs and behavior are unchanged, and the new `ISuperwall` members have default implementations.
 
+- Integration attributes: `SetIntegrationAttributes`, `GetIntegrationAttributes` (keys are the SDK names, e.g. `adjustId`, `appsflyerId`).
+- Entitlements and purchases: `GetEntitlements` (all/active/inactive IDs), `GetCustomerInfoAsync` (subscription and non-subscription transactions).
+- Experiments: `ConfirmAllAssignmentsAsync`, `GetAssignments`.
+- Paywalls: `LatestPaywallInfo`, `TogglePaywallSpinner`, `SetOverrideProductsByName`.
+- Device and settings: `GetDeviceAttributesAsync`, `GetLogLevel`, `SetLocaleIdentifier` at runtime, `SetAdConsent`.
 - iOS 4.19.2–4.20.0: `firstDeepLinkUrl` user attribute (requires `HandleDeepLink`), `attStatus` device attribute, config/audience-filter and entitlement fixes.
 - Android 2.10.0–2.12.0: foreground recheck of Play purchases, paywall reload/teardown fixes, user attributes and placement params aligned with iOS (dates, `null`s, whole numbers), `subscriptionStatus_didChange` fires only when entitlements change.
 

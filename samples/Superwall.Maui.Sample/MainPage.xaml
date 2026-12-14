@@ -39,6 +39,7 @@
         <HorizontalStackLayout Grid.Row="7" Spacing="12">
             <Button Text="Set Attributes" Clicked="OnSetAttributesClicked" AutomationId="SetAttributes" />
             <Button Text="Get Attributes" Clicked="OnGetAttributesClicked" AutomationId="GetAttributes" />
+            <Button Text="SDK Info" Clicked="OnSdkInfoClicked" AutomationId="SdkInfo" />
         </HorizontalStackLayout>
 
         <Grid Grid.Row="8" ColumnDefinitions="*,Auto" ColumnSpacing="8">

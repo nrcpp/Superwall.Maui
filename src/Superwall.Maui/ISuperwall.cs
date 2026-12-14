@@ -112,4 +112,68 @@ public interface ISuperwall
 
     /// <summary>Changes the native SDK log level at runtime.</summary>
     void SetLogLevel(SuperwallLogLevel level);
+
+    /// <summary>
+    /// Sets attribution IDs for third-party integrations. Keys are the SDK names, e.g. <c>adjustId</c>, <c>appsflyerId</c>,
+    /// <c>mixpanelDistinctId</c>; keys unknown to the current platform are ignored.
+    /// </summary>
+    /// <remarks>
+    /// Pass the complete set every time: iOS merges and removes keys set to <c>null</c>,
+    /// Android replaces the whole set (keys set to <c>null</c> or left out are cleared).
+    /// The SDKs apply the values asynchronously: Android after a short debounce, iOS once the App Store app transaction is known.
+    /// </remarks>
+    void SetIntegrationAttributes(IReadOnlyDictionary<string, string?> attributes) =>
+        throw new NotSupportedException("This ISuperwall implementation does not support integration attributes.");
+
+    /// <summary>Integration attributes currently stored by the SDK.</summary>
+    IReadOnlyDictionary<string, string> GetIntegrationAttributes() =>
+        throw new NotSupportedException("This ISuperwall implementation does not support integration attributes.");
+
+    /// <summary>Device properties the SDK uses in audience filters. Values are string, bool, long, double, null or raw JSON text.</summary>
+    Task<IReadOnlyDictionary<string, object?>> GetDeviceAttributesAsync() =>
+        Task.FromException<IReadOnlyDictionary<string, object?>>(new NotSupportedException("This ISuperwall implementation does not support device attributes."));
+
+    /// <summary>The most recently presented paywall, or <c>null</c>.</summary>
+    PaywallInfo? LatestPaywallInfo => null;
+
+    /// <summary>Shows or hides the loading spinner on the presented paywall.</summary>
+    void TogglePaywallSpinner(bool isHidden) =>
+        throw new NotSupportedException("This ISuperwall implementation does not support the paywall spinner.");
+
+    /// <summary>
+    /// Replaces products on every paywall by product name from the dashboard, e.g. <c>primary</c> → <c>com.app.yearly</c>.
+    /// <c>null</c> removes all overrides.
+    /// </summary>
+    void SetOverrideProductsByName(IReadOnlyDictionary<string, string>? overrides) =>
+        throw new NotSupportedException("This ISuperwall implementation does not support product overrides.");
+
+    /// <summary>Confirms the experiment assignments for every placement and returns them.</summary>
+    /// <exception cref="InvalidOperationException">The SDK is not configured or could not confirm assignments.</exception>
+    Task<IReadOnlyList<ConfirmedAssignment>> ConfirmAllAssignmentsAsync() =>
+        Task.FromException<IReadOnlyList<ConfirmedAssignment>>(new NotSupportedException("This ISuperwall implementation does not support assignments."));
+
+    /// <summary>Experiment assignments already confirmed on this device.</summary>
+    IReadOnlyList<ConfirmedAssignment> GetAssignments() =>
+        throw new NotSupportedException("This ISuperwall implementation does not support assignments.");
+
+    /// <summary>All, active and inactive entitlement identifiers.</summary>
+    EntitlementsInfo GetEntitlements() =>
+        throw new NotSupportedException("This ISuperwall implementation does not support entitlements.");
+
+    /// <summary>The user's subscription and non-subscription transactions and entitlements.</summary>
+    /// <exception cref="InvalidOperationException">The SDK is not configured.</exception>
+    Task<CustomerInfo> GetCustomerInfoAsync() =>
+        Task.FromException<CustomerInfo>(new NotSupportedException("This ISuperwall implementation does not support customer info."));
+
+    /// <summary>The native SDK's current log level.</summary>
+    SuperwallLogLevel GetLogLevel() =>
+        throw new NotSupportedException("This ISuperwall implementation does not support reading the log level.");
+
+    /// <summary>Overrides the locale used for audience filters and localized paywalls (e.g. <c>en_GB</c>); <c>null</c> uses the device locale.</summary>
+    void SetLocaleIdentifier(string? localeIdentifier) =>
+        throw new NotSupportedException("This ISuperwall implementation does not support changing the locale.");
+
+    /// <summary>Reports the user's consent for ad user data and ad personalization (Google consent signals).</summary>
+    void SetAdConsent(bool adUserDataGranted, bool adPersonalizationGranted) =>
+        throw new NotSupportedException("This ISuperwall implementation does not support ad consent.");
 }

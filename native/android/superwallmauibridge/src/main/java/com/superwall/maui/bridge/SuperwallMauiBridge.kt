@@ -8,6 +8,10 @@ import android.os.Looper
 import com.superwall.sdk.Superwall
 import com.superwall.sdk.analytics.superwall.SuperwallEventInfo
 import com.superwall.sdk.config.options.EventTrackingBehavior
+import com.superwall.sdk.config.options.AdConsent
+import com.superwall.sdk.config.options.AdConsentStatus
+import com.superwall.sdk.models.assignment.ConfirmedAssignment
+import com.superwall.sdk.models.attribution.AttributionProvider
 import com.superwall.sdk.config.options.PaywallOptions
 import com.superwall.sdk.config.options.SuperwallOptions
 import com.superwall.sdk.delegate.RestorationResult
@@ -163,6 +167,47 @@ object SuperwallMauiBridge {
 
     @JvmStatic
     fun setLogLevel(level: String) = BridgeCore.setLogLevel(level)
+
+    @JvmStatic
+    fun setIntegrationAttributes(json: String) = ExtrasCore.setIntegrationAttributes(json)
+
+    @JvmStatic
+    fun getIntegrationAttributesJson(): String = ExtrasCore.integrationAttributesJson()
+
+    @JvmStatic
+    fun getDeviceAttributes(callback: JsonCallback) = ExtrasCore.deviceAttributes(callback)
+
+    @JvmStatic
+    fun getLatestPaywallInfoJson(): String? = ExtrasCore.latestPaywallInfoJson()
+
+    @JvmStatic
+    fun togglePaywallSpinner(isHidden: Boolean) = ExtrasCore.togglePaywallSpinner(isHidden)
+
+    @JvmStatic
+    fun setOverrideProductsByName(json: String?) = ExtrasCore.setOverrideProductsByName(json)
+
+    @JvmStatic
+    fun confirmAllAssignments(callback: JsonCallback) = ExtrasCore.confirmAllAssignments(callback)
+
+    @JvmStatic
+    fun getAssignmentsJson(): String = ExtrasCore.assignmentsJson()
+
+    @JvmStatic
+    fun getEntitlementsJson(): String = ExtrasCore.entitlementsJson()
+
+    @JvmStatic
+    fun getCustomerInfoJson(): String = ExtrasCore.customerInfoJson()
+
+    // Not getLogLevel(): with setLogLevel the .NET binding would merge both into a property.
+    @JvmStatic
+    fun currentLogLevel(): String = ExtrasCore.logLevel()
+
+    @JvmStatic
+    fun setLocaleIdentifier(identifier: String?) = ExtrasCore.setLocaleIdentifier(identifier)
+
+    @JvmStatic
+    fun setAdConsent(adUserDataGranted: Boolean, adPersonalizationGranted: Boolean) =
+        ExtrasCore.setAdConsent(adUserDataGranted, adPersonalizationGranted)
 
 }
 
@@ -674,5 +719,179 @@ private object BridgeCore {
         override fun paywallWillOpenDeepLink(url: Uri) {
             sendDelegateEvent("paywallWillOpenDeepLink", urlJson(url.toString()))
         }
+    }
+}
+
+// Same class-parse rule as BridgeCore: non-private signatures use only Java/bridge types.
+private object ExtrasCore {
+    fun setIntegrationAttributes(json: String) {
+        if (!Superwall.initialized) return
+        val parsed = JSONObject(json)
+        val attributes = mutableMapOf<AttributionProvider, String>()
+        var hasKnownKey = false
+        for (key in parsed.keys()) {
+            val provider = AttributionProvider.values().firstOrNull { it.rawName == key } ?: continue
+            hasKnownKey = true
+            if (!parsed.isNull(key)) attributes[provider] = parsed.getString(key)
+        }
+        if (!hasKnownKey) return
+        // The Android SDK replaces the whole set; keys with null values are simply left out.
+        Superwall.instance.setIntegrationAttributes(attributes)
+    }
+
+    fun integrationAttributesJson(): String =
+        if (Superwall.initialized) JSONObject(Superwall.instance.integrationAttributes).toString() else "{}"
+
+    fun deviceAttributes(callback: JsonCallback) {
+        if (!Superwall.initialized) {
+            callback.onComplete("{}")
+            return
+        }
+
+        BridgeCore.scope.launch {
+            val json = runCatching { attributesJson(Superwall.instance.deviceAttributes()) }.getOrElse { "{}" }
+            callback.onComplete(json)
+        }
+    }
+
+    fun attributesJson(attributes: Map<String, Any?>): String {
+        val json = JSONObject()
+        attributes.forEach { (key, value) ->
+            val wireValue: Any = when (value) {
+                null -> JSONObject.NULL
+                is String, is Boolean, is Int, is Long -> value
+                is Number -> value.toDouble().takeIf { it.isFinite() } ?: value.toString()
+                else -> JSONObject.wrap(value) ?: value.toString()
+            }
+            json.put(key, wireValue)
+        }
+        return json.toString()
+    }
+
+    fun latestPaywallInfoJson(): String? =
+        if (Superwall.initialized) Superwall.instance.latestPaywallInfo?.let { BridgeCore.paywallInfoJson(it) } else null
+
+    fun togglePaywallSpinner(isHidden: Boolean) {
+        if (!Superwall.initialized) return
+        BridgeCore.mainHandler.post { Superwall.instance.togglePaywallSpinner(isHidden) }
+    }
+
+    fun setOverrideProductsByName(json: String?) {
+        if (!Superwall.initialized) return
+        val overrides = mutableMapOf<String, String>()
+        if (json != null) {
+            val parsed = JSONObject(json)
+            for (key in parsed.keys()) {
+                if (!parsed.isNull(key)) overrides[key] = parsed.getString(key)
+            }
+        }
+        Superwall.instance.overrideProductsByName = overrides
+    }
+
+    fun confirmAllAssignments(callback: JsonCallback) {
+        if (!Superwall.initialized) {
+            callback.onComplete(assignmentsError("Superwall is not configured"))
+            return
+        }
+
+        BridgeCore.scope.launch {
+            val result = runCatching { Superwall.instance.confirmAllAssignments() }.getOrElse { Result.failure(it) }
+            callback.onComplete(
+                result.fold(
+                    onSuccess = { assignmentsJson(it) },
+                    onFailure = { assignmentsError(it.message ?: "Unable to confirm assignments") },
+                ),
+            )
+        }
+    }
+
+    fun assignmentsJson(): String {
+        if (!Superwall.initialized) return assignmentsJson(emptyList<Any>())
+        return Superwall.instance.getAssignments().fold(
+            onSuccess = { assignmentsJson(it) },
+            onFailure = { assignmentsError(it.message ?: "Unable to read assignments") },
+        )
+    }
+
+    fun assignmentsJson(assignments: List<*>): String {
+        val array = JSONArray()
+        assignments.map { it as ConfirmedAssignment }.sortedBy { it.experimentId }.forEach { assignment ->
+            array.put(
+                JSONObject()
+                    .put("experimentId", assignment.experimentId)
+                    .put("variantId", assignment.variant.id)
+                    .put("variantType", assignment.variant.type.name.lowercase())
+                    .put("paywallId", assignment.variant.paywallId ?: JSONObject.NULL),
+            )
+        }
+        return JSONObject().put("assignments", array).put("error", JSONObject.NULL).toString()
+    }
+
+    fun assignmentsError(message: String): String =
+        JSONObject().put("assignments", JSONArray()).put("error", message).toString()
+
+    fun entitlementsJson(): String {
+        val json = JSONObject()
+        if (!Superwall.initialized) {
+            return json.put("all", JSONArray()).put("active", JSONArray()).put("inactive", JSONArray()).toString()
+        }
+        val entitlements = Superwall.instance.entitlements
+        return json
+            .put("all", JSONArray(entitlements.all.map { it.id }.sorted()))
+            .put("active", JSONArray(entitlements.active.map { it.id }.sorted()))
+            .put("inactive", JSONArray(entitlements.inactive.map { it.id }.sorted()))
+            .toString()
+    }
+
+    fun customerInfoJson(): String {
+        if (!Superwall.initialized) return JSONObject().put("error", "Superwall is not configured").toString()
+        val info = Superwall.instance.getCustomerInfo()
+        val subscriptions = JSONArray()
+        info.subscriptions.forEach { transaction ->
+            subscriptions.put(
+                JSONObject()
+                    .put("transactionId", transaction.transactionId)
+                    .put("productId", transaction.productId)
+                    .put("purchaseDate", transaction.purchaseDate.time)
+                    .put("expirationDate", transaction.expirationDate?.time ?: JSONObject.NULL)
+                    .put("isActive", transaction.isActive)
+                    .put("willRenew", transaction.willRenew)
+                    .put("isRevoked", transaction.isRevoked)
+                    .put("isInGracePeriod", transaction.isInGracePeriod)
+                    .put("isInBillingRetryPeriod", transaction.isInBillingRetryPeriod),
+            )
+        }
+        val nonSubscriptions = JSONArray()
+        info.nonSubscriptions.forEach { transaction ->
+            nonSubscriptions.put(
+                JSONObject()
+                    .put("transactionId", transaction.transactionId)
+                    .put("productId", transaction.productId)
+                    .put("purchaseDate", transaction.purchaseDate.time)
+                    .put("isConsumable", transaction.isConsumable)
+                    .put("isRevoked", transaction.isRevoked),
+            )
+        }
+        return JSONObject()
+            .put("userId", info.userId)
+            .put("entitlementIds", JSONArray(info.entitlements.map { it.id }.sorted()))
+            .put("subscriptions", subscriptions)
+            .put("nonSubscriptions", nonSubscriptions)
+            .toString()
+    }
+
+    fun logLevel(): String = if (Superwall.initialized) Superwall.instance.logLevel.name else ""
+
+    fun setLocaleIdentifier(identifier: String?) {
+        if (!Superwall.initialized) return
+        Superwall.instance.localeIdentifier = identifier
+    }
+
+    fun setAdConsent(adUserDataGranted: Boolean, adPersonalizationGranted: Boolean) {
+        if (!Superwall.initialized) return
+        Superwall.instance.adConsent = AdConsent.Custom(
+            adUserData = if (adUserDataGranted) AdConsentStatus.Granted else AdConsentStatus.Denied,
+            adPersonalization = if (adPersonalizationGranted) AdConsentStatus.Granted else AdConsentStatus.Denied,
+        )
     }
 }

@@ -80,6 +80,45 @@ namespace Superwall.Maui.Platforms.iOS.Native
 
         [Export("setLogLevel:")]
         void SetLogLevel(string level);
+
+        [Export("setIntegrationAttributesWithJson:")]
+        void SetIntegrationAttributes(string json);
+
+        [Export("getIntegrationAttributesJson")]
+        string GetIntegrationAttributesJson();
+
+        [Export("getDeviceAttributesWithCompletion:")]
+        void GetDeviceAttributes(Action<NSString> completion);
+
+        [NullAllowed, Export("latestPaywallInfoJson")]
+        string LatestPaywallInfoJson { get; }
+
+        [Export("togglePaywallSpinnerWithIsHidden:")]
+        void TogglePaywallSpinner(bool isHidden);
+
+        [Export("setOverrideProductsByNameWithJson:")]
+        void SetOverrideProductsByName([NullAllowed] string json);
+
+        [Export("confirmAllAssignmentsWithCompletion:")]
+        void ConfirmAllAssignments(Action<NSString> completion);
+
+        [Export("getAssignmentsJson")]
+        string GetAssignmentsJson();
+
+        [Export("getEntitlementsJson")]
+        string GetEntitlementsJson();
+
+        [Export("getCustomerInfoWithCompletion:")]
+        void GetCustomerInfo(Action<NSString> completion);
+
+        [Export("currentLogLevel")]
+        string CurrentLogLevel();
+
+        [Export("setLocaleIdentifier:")]
+        void SetLocaleIdentifier([NullAllowed] string identifier);
+
+        [Export("setAdConsentWithAdUserDataGranted:adPersonalizationGranted:")]
+        void SetAdConsent(bool adUserDataGranted, bool adPersonalizationGranted);
     }
 
     interface ISWMPresentationListener { }

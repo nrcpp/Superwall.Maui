@@ -236,6 +236,37 @@ public partial class MainPage : ContentPage
 		Log($"attributes: {string.Join(", ", attributes.Select(a => $"{a.Key}={a.Value ?? "null"}"))}");
 	});
 
+	private async void OnSdkInfoClicked(object? sender, EventArgs e)
+	{
+		if (_superwall is null)
+		{
+			return;
+		}
+
+		try
+		{
+			_superwall.SetIntegrationAttributes(new Dictionary<string, string?> { ["adjustId"] = "sample-adjust-id" });
+			_superwall.SetAdConsent(adUserDataGranted: true, adPersonalizationGranted: false);
+			_superwall.SetLocaleIdentifier("en_US");
+			Log($"log level: {_superwall.GetLogLevel()}");
+			Log($"latest paywall: {_superwall.LatestPaywallInfo?.Identifier ?? "none"}");
+			var entitlements = _superwall.GetEntitlements();
+			Log($"entitlements: all=[{string.Join(", ", entitlements.All)}] active=[{string.Join(", ", entitlements.Active)}]");
+			Log($"assignments: {_superwall.GetAssignments().Count}");
+			var confirmed = await _superwall.ConfirmAllAssignmentsAsync();
+			Log($"confirmed assignments: {string.Join("; ", confirmed.Select(a => $"{a.ExperimentId}/{a.VariantId} {a.VariantType}"))}");
+			var customer = await _superwall.GetCustomerInfoAsync();
+			Log($"customer: {customer.UserId}; subscriptions={customer.Subscriptions.Count}; entitlements=[{string.Join(", ", customer.EntitlementIds)}]");
+			var device = await _superwall.GetDeviceAttributesAsync();
+			Log($"device attributes: {device.Count} keys; locale={(device.TryGetValue("deviceLanguageCode", out var lang) ? lang : "n/a")}");
+			Log($"integration attributes: {string.Join(", ", _superwall.GetIntegrationAttributes().Select(a => $"{a.Key}={a.Value}"))}");
+		}
+		catch (Exception ex)
+		{
+			Log($"sdk info failed: {ex.GetType().Name}: {ex.Message}");
+		}
+	}
+
 	private void Run(string action, Action body)
 	{
 		if (_superwall is null)

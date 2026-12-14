@@ -213,6 +213,37 @@ superwall.EventReceived += async (_, e) =>
 
 The backend must verify the store transaction before granting credits. Consume a Google Play token only after the backend confirms the credit grant; retry consumption if it fails. iOS returns `StoreConsumeStatus.NotSupported`. Configure credit products as consumables with **no Superwall entitlement**, so buying credits never activates `PRO`. Subscriptions and paywall purchases continue through their existing Superwall flow.
 
+## Entitlements, customer info and experiments
+
+```csharp
+EntitlementsInfo entitlements = superwall.GetEntitlements();      // All / Active / Inactive entitlement IDs
+CustomerInfo customer = await superwall.GetCustomerInfoAsync();  // subscriptions, non-subscriptions, entitlement IDs
+IReadOnlyList<string> active = customer.ActiveSubscriptionProductIds;
+
+IReadOnlyList<ConfirmedAssignment> assignments = await superwall.ConfirmAllAssignmentsAsync();
+PaywallInfo? last = superwall.LatestPaywallInfo;
+var device = await superwall.GetDeviceAttributesAsync();          // attributes used in audience filters
+```
+
+## Integrations and runtime settings
+
+```csharp
+// Keys are the native SDK names (adjustId, appsflyerId, mixpanelDistinctId, ...).
+superwall.SetIntegrationAttributes(new Dictionary<string, string?>
+{
+    ["adjustId"] = adjustId,
+    ["appsflyerId"] = appsFlyerId,
+});
+
+superwall.SetAdConsent(adUserDataGranted: true, adPersonalizationGranted: false);
+superwall.SetLocaleIdentifier("en_GB");                           // null = device locale
+superwall.SetOverrideProductsByName(new Dictionary<string, string> { ["primary"] = "com.app.yearly" });
+superwall.TogglePaywallSpinner(isHidden: true);
+SuperwallLogLevel level = superwall.GetLogLevel();
+```
+
+Pass the complete set of integration attributes on every call: iOS merges them (a `null` value removes a key), Android replaces the whole set. Both SDKs apply them asynchronously, so `GetIntegrationAttributes()` may not reflect a call made a moment ago. Keys a platform doesn't know (for example `firebaseInstallationId` on Android or `meta` on iOS) are ignored there.
+
 ## Manual setup checklist
 
 | Platform | What | Why |
@@ -229,7 +260,7 @@ The Android library manifest already declares `SuperwallPaywallActivity` and the
 ## Limitations
 
 - iOS and Android only. The `net10.0` target exists for shared libraries and unit tests: there `IsConfigured` is false and methods throw `PlatformNotSupportedException`.
-- Not bridged yet: `PurchaseController`, full `customerInfo`, Customer Center, web checkout redemption callbacks, `handleLog`, assignments, integration attributes. `GetProductsAsync` fetches only the known IDs supplied by the app; it does not enumerate the store's full catalog.
+- Not bridged yet: `PurchaseController`, `setSubscriptionStatus`, custom paywall callbacks, Customer Center, web checkout redemption callbacks, `handleLog`, `customerInfo`/`userAttributes` change events. `GetProductsAsync` fetches only the known IDs supplied by the app; it does not enumerate the store's full catalog.
 - `PaywallSkippedReason.UserIsSubscribed` is reported by Android only.
 - Event names in `EventReceived` are the raw native SDK names, and their style is mixed (`paywall_open`, `subscriptionStatus_didChange`).
 - Building the package itself requires macOS (Xcode builds the iOS bridge). Consuming the package doesn't.
